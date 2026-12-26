@@ -1,0 +1,16 @@
+{
+  "_comment": "FalkosLichtspiel reboot: upstream sources, pinned. Keep CS and CER paired: CER's API must match CS include/CreationEngineRaytracing.h. The CS pin is repeated in .github/workflows/falkoslichtspiel.yml (uses: ...@sha) and must match.",
+  "community_shaders": {
+    "repository": "Gistix/skyrim-community-shaders",
+    "branch": "rt-vulkan",
+    "commit": "7f7c16d6720f76376b26eb0e447e60161458f563",
+    "date": "2026-11-28"
+  },
+  "creation_engine_raytracing": {
+    "repository": "Gistix/CreationEngineRaytracing",
+    "release_tag": "v0.0.1-d5f0880",
+    "commit": "d5f0880ff6efa25668dc57ac227b7f1928943a56",
+    "asset_pattern": "CreationEngineRaytracing-Skyrim-*.zip",
+    "date": "2026-12-08"
+  }
+}

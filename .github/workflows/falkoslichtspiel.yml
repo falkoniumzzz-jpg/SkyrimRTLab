@@ -1,0 +1,53 @@
+name: FalkosLichtspiel Reboot
+# Builds Gistix' Community Shaders (rt-vulkan) with CS's own build workflow, takes the paired
+# Creation Engine Raytracing release, and packs both into one MO2 archive.
+# Pins: sources.lock.json (the CS commit is repeated below and must match).
+on:
+  push:
+    branches: ['claude/falkoslichtspiel-reboot']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: falkoslichtspiel-reboot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cs:
+    name: Community Shaders (rt-vulkan)
+    uses: Gistix/skyrim-community-shaders/.github/workflows/_shared-build.yaml@7f7c16d6720f76376b26eb0e447e60161458f563
+    with:
+      repository: Gistix/skyrim-community-shaders
+      ref: 7f7c16d6720f76376b26eb0e447e60161458f563
+      run-cpp: true
+      run-shader-validation: false
+      cmake-preset: ALL
+  package:
+    name: MO2 package
+    needs: cs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check pins
+        run: |
+          cs=$(python3 -c "import json;print(json.load(open('sources.lock.json'))['community_shaders']['commit'])")
+          grep -q "_shared-build.yaml@$cs" .github/workflows/falkoslichtspiel.yml || { echo "CS pin in workflow does not match sources.lock.json"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-artifacts
+          path: cs-dist
+      - name: Download CER release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python3 -c "import json;print(json.load(open('sources.lock.json'))['creation_engine_raytracing']['release_tag'])")
+          pat=$(python3 -c "import json;print(json.load(open('sources.lock.json'))['creation_engine_raytracing']['asset_pattern'])")
+          gh release download "$tag" -R Gistix/CreationEngineRaytracing -p "$pat" -D cer
+          ls -la cs-dist cer
+      - name: Build MO2 archive
+        run: python3 scripts/package.py --cs-dist cs-dist --cer-zip cer/*.zip --out out/FalkosLichtspiel-Reboot-MO2.zip --docs README.md sources.lock.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FalkosLichtspiel-Reboot-MO2
+          path: out/FalkosLichtspiel-Reboot-MO2.zip
+          if-no-files-found: error
+          retention-days: 30
