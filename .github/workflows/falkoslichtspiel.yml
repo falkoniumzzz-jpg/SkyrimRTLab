@@ -32,8 +32,20 @@ jobs:
           git fetch -q --depth 1 origin "$CS_COMMIT"
           git -c advice.detachedHead=false checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$CS_COMMIT"
-          git submodule update --init --recursive -- extern/CommonLibSSE-NG extern/Streamline extern/dxvk
+          git submodule update --init --recursive -- extern/CommonLibSSE-NG extern/dxvk
+          git submodule update --init -- extern/Streamline
           git -C extern/Streamline lfs pull
+          # Streamline's pinned fidelityfx-sdk commit (4e1a54b2, "2.3.0 prebuilt DLLs") is no longer
+          # fetchable upstream. Use FidelityFX SDK 1.1.4 (c6efa6bf), the official signed build that
+          # Streamline's extra-plugins branch pins, with the layout CS expects.
+          git -C extern/Streamline submodule update --init -- external/xess
+          ffx=extern/Streamline/external/fidelityfx-sdk
+          rm -rf "$ffx"; git init -q "$ffx"
+          git -C "$ffx" remote add origin https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK.git
+          git -C "$ffx" fetch -q --depth 1 origin c6efa6bf7f2027b3ec94f28578bb5965eabb9e55
+          git -C "$ffx" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          git -C "$ffx" lfs pull
+          test -f "$ffx/ffx-api/include/ffx_api/ffx_api.h" || ls "$ffx/ffx-api/include"
       - name: Setup Build Environment
         uses: ./.github/actions/setup-build-environment
         with:
