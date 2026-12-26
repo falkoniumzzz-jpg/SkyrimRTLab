@@ -52,10 +52,10 @@ jobs:
           git init -q "$sdk2"
           git -C "$sdk2" remote add origin https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK.git
           git -C "$sdk2" fetch -q --depth 1 --filter=blob:none origin 60f4ea81909200d8542eca14dccb2628b763a9a3
-          git -C "$sdk2" sparse-checkout set --no-cone /Kits/FidelityFX/signedbin/
-          git -C "$sdk2" -c advice.detachedHead=false checkout -q FETCH_HEAD
-          git -C "$sdk2" lfs pull --include "Kits/FidelityFX/signedbin/*" || true
-          cp "$sdk2"/Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll "$sdk2"/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll "$ffx/PrebuiltSignedDLL/"
+          for d in amd_fidelityfx_loader_dx12.dll amd_fidelityfx_upscaler_dx12.dll; do
+            git -C "$sdk2" cat-file blob "FETCH_HEAD:Kits/FidelityFX/signedbin/$d" > "$ffx/PrebuiltSignedDLL/$d"
+            test "$(head -c 2 "$ffx/PrebuiltSignedDLL/$d")" = "MZ"
+          done
           ls -la "$ffx/PrebuiltSignedDLL"
       - name: Setup Build Environment
         uses: ./.github/actions/setup-build-environment
