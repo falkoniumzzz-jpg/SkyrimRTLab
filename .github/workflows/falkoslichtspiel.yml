@@ -1,7 +1,7 @@
 name: FalkosLichtspiel Reboot
 # Builds Gistix' Community Shaders (rt-vulkan) with CS's own build workflow, takes the paired
 # Creation Engine Raytracing release, and packs both into one MO2 archive.
-# Pins: sources.lock.json (the CS commit is repeated below and must match).
+# Pins: sources.lock.json (the CS commit is repeated below as CS_COMMIT/ref and must match).
 on:
   push:
     branches: ['claude/falkoslichtspiel-reboot']
@@ -13,14 +13,71 @@ concurrency:
   cancel-in-progress: true
 jobs:
   cs:
+    # Same steps as CS's own _shared-build.yaml, but the rt-vulkan tree carries stale gitlinks
+    # (FidelityFX-SDK, NRD, Streamline-DX12) without .gitmodules entries, so a recursive
+    # checkout fails. Only the submodules listed in .gitmodules are initialised.
     name: Community Shaders (rt-vulkan)
-    uses: Gistix/skyrim-community-shaders/.github/workflows/_shared-build.yaml@7f7c16d6720f76376b26eb0e447e60161458f563
-    with:
-      repository: Gistix/skyrim-community-shaders
-      ref: 7f7c16d6720f76376b26eb0e447e60161458f563
-      run-cpp: true
-      run-shader-validation: false
-      cmake-preset: ALL
+    runs-on: windows-2025
+    timeout-minutes: 240
+    env:
+      CS_COMMIT: 7f7c16d6720f76376b26eb0e447e60161458f563
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Gistix/skyrim-community-shaders
+          ref: 7f7c16d6720f76376b26eb0e447e60161458f563
+          submodules: false
+          persist-credentials: false
+      - name: Init submodules listed in .gitmodules
+        shell: bash
+        run: |
+          git config --global core.longpaths true
+          git submodule update --init --recursive -- extern/CommonLibSSE-NG extern/Streamline extern/dxvk
+          git -C extern/Streamline lfs pull
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-build-environment
+        with:
+          cache-key-suffix: fl-reboot
+          cmake-preset: ALL
+          build-dir: build/ALL
+      - name: Build Streamline fork plugins
+        shell: pwsh
+        run: |
+          ./tools/build-streamline.ps1 -Required
+          if ($LASTEXITCODE -ne 0) { throw "Streamline fork build failed with exit code $LASTEXITCODE" }
+      - name: Restore DXVK build cache
+        id: cache_dxvk
+        uses: actions/cache/restore@v4
+        with:
+          path: extern/dxvk/build
+          key: dxvk-fl-${{ hashFiles('.gitmodules') }}-${{ env.CS_COMMIT }}
+      - name: Build DXVK
+        if: steps.cache_dxvk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade meson ninja
+          meson setup extern/dxvk/build extern/dxvk --buildtype release -Db_ndebug=true -Dcpp_args="/arch:AVX" -Denable_d3d8=false -Denable_d3d9=false -Denable_d3d10=false
+          ninja -C extern/dxvk/build
+      - name: Save DXVK build cache
+        if: steps.cache_dxvk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: extern/dxvk/build
+          key: dxvk-fl-${{ hashFiles('.gitmodules') }}-${{ env.CS_COMMIT }}
+      - name: Build using run-cmake
+        uses: lukka/run-cmake@v10
+        with:
+          configurePreset: ALL
+          buildPreset: ALL
+          configurePresetAdditionalArgs: "['-DAFTERMATH=OFF']"
+      - name: List dist
+        shell: pwsh
+        run: Get-ChildItem dist | Format-Table Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-artifacts
+          path: dist/
+          retention-days: 7
   package:
     name: MO2 package
     needs: cs
@@ -30,7 +87,7 @@ jobs:
       - name: Check pins
         run: |
           cs=$(python3 -c "import json;print(json.load(open('sources.lock.json'))['community_shaders']['commit'])")
-          grep -q "_shared-build.yaml@$cs" .github/workflows/falkoslichtspiel.yml || { echo "CS pin in workflow does not match sources.lock.json"; exit 1; }
+          grep -q "CS_COMMIT: $cs" .github/workflows/falkoslichtspiel.yml || { echo "CS pin in workflow does not match sources.lock.json"; exit 1; }
       - uses: actions/download-artifact@v4
         with:
           name: dist-artifacts
