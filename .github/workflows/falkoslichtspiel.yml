@@ -46,6 +46,17 @@ jobs:
           git -C "$ffx" -c advice.detachedHead=false checkout -q FETCH_HEAD
           git -C "$ffx" lfs pull
           test -f "$ffx/ffx-api/include/ffx_api/ffx_api.h" || ls "$ffx/ffx-api/include"
+          # CS installs the DX12 loader/upscaler from FSR SDK 2.x, which 1.1.4 lacks: take the
+          # signed binaries from the official FSR SDK 2.3.0 release commit.
+          sdk2=$RUNNER_TEMP/ffx-sdk-2.3.0
+          git init -q "$sdk2"
+          git -C "$sdk2" remote add origin https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK.git
+          git -C "$sdk2" fetch -q --depth 1 --filter=blob:none origin 60f4ea81909200d8542eca14dccb2628b763a9a3
+          git -C "$sdk2" sparse-checkout set --no-cone /Kits/FidelityFX/signedbin/
+          git -C "$sdk2" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          git -C "$sdk2" lfs pull --include "Kits/FidelityFX/signedbin/*" || true
+          cp "$sdk2"/Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll "$sdk2"/Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll "$ffx/PrebuiltSignedDLL/"
+          ls -la "$ffx/PrebuiltSignedDLL"
       - name: Setup Build Environment
         uses: ./.github/actions/setup-build-environment
         with:
