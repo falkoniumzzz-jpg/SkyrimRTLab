@@ -22,16 +22,16 @@ jobs:
     env:
       CS_COMMIT: 7f7c16d6720f76376b26eb0e447e60161458f563
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: Gistix/skyrim-community-shaders
-          ref: 7f7c16d6720f76376b26eb0e447e60161458f563
-          submodules: false
-          persist-credentials: false
-      - name: Init submodules listed in .gitmodules
+      # Plain git instead of actions/checkout: its submodule cleanup also trips over the stale gitlinks.
+      - name: Fetch Community Shaders and the submodules listed in .gitmodules
         shell: bash
         run: |
           git config --global core.longpaths true
+          git init -q .
+          git remote add origin https://github.com/Gistix/skyrim-community-shaders.git
+          git fetch -q --depth 1 origin "$CS_COMMIT"
+          git -c advice.detachedHead=false checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$CS_COMMIT"
           git submodule update --init --recursive -- extern/CommonLibSSE-NG extern/Streamline extern/dxvk
           git -C extern/Streamline lfs pull
       - name: Setup Build Environment
